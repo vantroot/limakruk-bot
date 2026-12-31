@@ -70,25 +70,25 @@ class Conversation:
         is_eval = cmd.startswith("eval")
         if cmd in ("commands", "help"):
             self.send_reply(line,
-                            "Supported commands: !wait (wait a minute for my first move), !name, "
-                            "!eval (or any text starting with !eval), !queue")
+                            "คำสั่ง: !wait (รอตาแรกของบอตหนึ่งนาที), !name (ชื่อเอนจิน), !eval (ผลประเมิน ดูได้เฉพาะผู้ชม), "
+                            "!queue (คิวคำท้า)")
         elif cmd == "wait" and self.game.is_abortable():
             self.game.ping(seconds(60), seconds(120), seconds(120))
-            self.send_reply(line, "Waiting 60 seconds...")
+            self.send_reply(line, "รอ 60 วินาที")
         elif cmd == "name":
             name = self.game.me.name
-            self.send_reply(line, f"{name} running {self.engine.name()} (lichess-bot v{self.version})")
+            self.send_reply(line, f"{name} ใช้ {self.engine.name()} (Limakruk Bot {self.version})")
         elif is_eval and (from_self or line.room == "spectator"):
             stats = self.engine.get_stats(for_chat=True)
             self.send_reply(line, ", ".join(stats))
         elif is_eval:
-            self.send_reply(line, "I don't tell that to my opponent, sorry.")
+            self.send_reply(line, "ขออภัย บอกคู่แข่งไม่ได้")
         elif cmd == "queue":
             if self.challengers:
                 challengers = ", ".join([f"@{challenger.challenger.name}" for challenger in reversed(self.challengers)])
-                self.send_reply(line, f"Challenge queue: {challengers}")
+                self.send_reply(line, f"คิวคำท้า: {challengers}")
             else:
-                self.send_reply(line, "No challenges queued.")
+                self.send_reply(line, "ไม่มีคำท้าในคิว")
 
     def send_reply(self, line: ChatLine, reply: str) -> None:
         """

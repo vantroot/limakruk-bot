@@ -13,7 +13,7 @@ import contextlib
 from lib.timer import Timer, seconds, sec_str
 from typing import cast
 import chess.engine
-from lib.lichess_types import (UserProfileType, REQUESTS_PAYLOAD_TYPE, GameType, PublicDataType, OnlineType,
+from lib.lichess_types import (UserProfileType, REQUESTS_PAYLOAD_TYPE, GameType, PublicDataType,
                        ChallengeType, TOKEN_TESTS_TYPE, BackoffDetails)
 
 
@@ -115,27 +115,25 @@ def is_final(exception: Exception) -> bool:
 def backoff_handler(details: BackoffDetails) -> None:
     """Log exceptions inside functions with the backoff decorator."""
     args = details["args"]
-    kwargs = details["kwargs"]
-    if "token_test" in args:
-        kwargs["data"] = "<token redacted>"
+    # The next try gets the same dictionary, so the token must stay in it.
+    kwargs = details["kwargs"] | ({"data": "<token redacted>"} if "token_test" in args else {})
     logger.debug("Backing off {wait:0.1f} seconds after {tries} tries "
-                 "calling function {target} with args {args} and kwargs {kwargs}".format(**details))
+                 "calling function {target} with args {args} and ".format(**details) + f"kwargs {kwargs}")
     logger.debug(f"Exception: {traceback.format_exc()}")
 
 
 # Docs: https://lichess.org/api.
 class Lichess:
-    """Communication with lichess.org (and chessdb.cn for getting moves)."""
+    """Communication with limakruk.org (and chessdb.cn for getting moves)."""
 
-    def __init__(self, token: str, url: str, version: str, logging_level: int, max_retries: int) -> None:
+    def __init__(self, token: str, url: str, version: str, logging_level: int) -> None:
         """
-        Communication with lichess.org (and chessdb.cn for getting moves).
+        Communication with limakruk.org (and chessdb.cn for getting moves).
 
         :param token: The bot's token.
-        :param url: The base url (lichess.org).
-        :param version: The lichess-bot version running.
+        :param url: The base url (limakruk.org).
+        :param version: The Limakruk Bot version running.
         :param logging_level: The logging level (logging.INFO or logging.DEBUG).
-        :param max_retries: The maximum amount of retries for online moves (e.g. chessdb's opening book).
         """
         self.version = version
         self.header = {
@@ -144,10 +142,8 @@ class Lichess:
         self.baseUrl = url
         self.session = requests.Session()
         self.session.headers.update(self.header)
-        self.other_session = requests.Session()
         self.set_user_agent("?")
         self.logging_level = logging_level
-        self.max_retries = max_retries
         self.rate_limit_timers: defaultdict[str, Timer] = defaultdict(Timer)
         self.challenge_rate_limit_backoff = seconds(60)
 
@@ -178,14 +174,14 @@ class Lichess:
                 params: dict[str, str] | None = None,
                 stream: bool = False, timeout: int = 2) -> requests.Response:
         """
-        Send a GET to lichess.org.
+        Send a GET to limakruk.org.
 
         :param endpoint_name: The name of the endpoint.
         :param template_args: The values that go in the url (e.g. the challenge id if `endpoint_name` is `accept`).
-        :param params: Parameters sent to lichess.org.
-        :param stream: Whether the data returned from lichess.org should be streamed.
+        :param params: Parameters sent to limakruk.org.
+        :param stream: Whether the data returned from limakruk.org should be streamed.
         :param timeout: The amount of time in seconds to wait for a response.
-        :return: lichess.org's response.
+        :return: limakruk.org's response.
         """
         logging.getLogger("backoff").setLevel(self.logging_level)
         path_template = self.get_path_template(endpoint_name)
@@ -204,12 +200,12 @@ class Lichess:
                      params: dict[str, str] | None = None
                      ) -> PublicDataType | UserProfileType | dict[str, list[GameType]]:
         """
-        Send a GET to the lichess.org endpoints that return a JSON.
+        Send a GET to the limakruk.org endpoints that return a JSON.
 
         :param endpoint_name: The name of the endpoint.
         :param template_args: The values that go in the url (e.g. the challenge id if `endpoint_name` is `accept`).
-        :param params: Parameters sent to lichess.org.
-        :return: lichess.org's response in a dict.
+        :param params: Parameters sent to limakruk.org.
+        :return: limakruk.org's response in a dict.
         """
         response = self.api_get(endpoint_name, *template_args, params=params)
         json_response: PublicDataType | UserProfileType | dict[str, list[GameType]] = response.json()
@@ -218,12 +214,12 @@ class Lichess:
     def api_get_list(self, endpoint_name: str, *template_args: str,
                      params: dict[str, str] | None = None) -> list[UserProfileType]:
         """
-        Send a GET to the lichess.org endpoints that return a list containing JSON.
+        Send a GET to the limakruk.org endpoints that return a list containing JSON.
 
         :param endpoint_name: The name of the endpoint.
         :param template_args: The values that go in the url (e.g. the challenge id if `endpoint_name` is `accept`).
-        :param params: Parameters sent to lichess.org.
-        :return: lichess.org's response in a list of dicts.
+        :param params: Parameters sent to limakruk.org.
+        :return: limakruk.org's response in a list of dicts.
         """
         response = self.api_get(endpoint_name, *template_args, params=params)
         json_response: list[UserProfileType] = response.json()
@@ -232,12 +228,12 @@ class Lichess:
     def api_get_raw(self, endpoint_name: str, *template_args: str,
                     params: dict[str, str] | None = None) -> str:
         """
-        Send a GET to lichess.org that returns plain text (UTF-8).
+        Send a GET to limakruk.org that returns plain text (UTF-8).
 
         :param endpoint_name: The name of the endpoint.
         :param template_args: The values that go in the url (e.g. the challenge id if `endpoint_name` is `accept`).
-        :param params: Parameters sent to lichess.org.
-        :return: The text of lichess.org's response.
+        :param params: Parameters sent to limakruk.org.
+        :return: The text of limakruk.org's response.
         """
         response = self.api_get(endpoint_name, *template_args, params=params)
         return response.text
@@ -259,16 +255,16 @@ class Lichess:
                  payload: REQUESTS_PAYLOAD_TYPE | None = None,
                  raise_for_status: bool = True) -> ChallengeType | TOKEN_TESTS_TYPE | None:
         """
-        Send a POST to lichess.org.
+        Send a POST to limakruk.org.
 
         :param endpoint_name: The name of the endpoint.
         :param template_args: The values that go in the url (e.g. the challenge id if `endpoint_name` is `accept`).
-        :param data: Data sent to lichess.org.
+        :param data: Data sent to limakruk.org.
         :param headers: The headers for the request.
-        :param params: Parameters sent to lichess.org.
-        :param payload: Payload sent to lichess.org.
+        :param params: Parameters sent to limakruk.org.
+        :param payload: Payload sent to limakruk.org.
         :param raise_for_status: Whether to raise an exception if the response contains an error code.
-        :return: lichess.org's response in a dict.
+        :return: limakruk.org's response in a dict.
         """
         logging.getLogger("backoff").setLevel(self.logging_level)
         path_template = self.get_path_template(endpoint_name)
@@ -454,7 +450,7 @@ class Lichess:
         self.api_post("resign", game_id)
 
     def set_user_agent(self, username: str) -> None:
-        """Set the user agent for communication with lichess.org."""
+        """Set the user agent for communication with limakruk.org."""
         self.header.update({"User-Agent": f"lichess-bot/{self.version} user:{username}"})
         self.session.headers.update(self.header)
 
@@ -483,26 +479,8 @@ class Lichess:
         """Cancel a challenge."""
         self.api_post("cancel", challenge_id, raise_for_status=False)
 
-    def online_book_get(self, path: str, params: dict[str, str | int] | None = None, *,
-                        stream: bool = False, authenticated: bool = False) -> OnlineType:
-        """Get an external move from online sources (chessdb or lichess.org)."""
-        @backoff.on_exception(backoff.constant,
-                              (RemoteDisconnected, RequestsConnectionError, HTTPError, ReadTimeout),
-                              max_time=60,
-                              max_tries=self.max_retries,
-                              interval=0.1,
-                              giveup=is_final,
-                              on_backoff=backoff_handler,
-                              backoff_log_level=logging.DEBUG,
-                              giveup_log_level=logging.DEBUG)
-        def online_book_get() -> OnlineType:
-            session = self.session if authenticated else self.other_session  # Choose session based on authentication need
-            json_response: OnlineType = session.get(path, timeout=2, params=params, stream=stream).json()
-            return json_response
-        return online_book_get()
-
     def is_online(self, user_id: str) -> bool:
-        """Check if lichess.org thinks the bot is online or not."""
+        """Check if limakruk.org thinks the bot is online or not."""
         user = self.api_get_list("status", params={"ids": user_id})
         return bool(user and user[0].get("online"))
 

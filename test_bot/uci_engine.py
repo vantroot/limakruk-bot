@@ -1,12 +1,11 @@
 """An engine mimics a UCI engine."""
 
-import chess
 import typing
 
 if typing.TYPE_CHECKING:
-    from test_bot.test_games import scholars_mate
+    from test_bot.test_games import short_game
 else:
-    from test_games import scholars_mate
+    from test_games import short_game
 
 assert input() == "uci"
 
@@ -18,9 +17,10 @@ def send_command(command: str) -> None:
 
 send_command("id name UCI_Test_Bot")
 send_command("id author lichess-bot-devs")
+send_command("option name UCI_Variant type combo default chess var chess var makruk")
 send_command("uciok")
 
-board = chess.Board()
+move_count = 0
 while True:
     command, *remaining = input().split()
     if command == "quit":
@@ -28,15 +28,7 @@ while True:
     elif command == "isready":
         send_command("readyok")
     elif command == "position":
-        spec_type, *remaining = remaining
-        assert spec_type == "startpos"
-        board = chess.Board()
-        if remaining:
-            moves_label, *move_list = remaining
-            assert moves_label == "moves"
-            for move in move_list:
-                board.push_uci(move)
+        move_count = len(remaining) - remaining.index("moves") - 1 if "moves" in remaining else 0
     elif command == "go":
-        move_count = len(board.move_stack)
-        move = scholars_mate[move_count]
+        move = short_game[move_count]
         send_command(f"bestmove {move}")

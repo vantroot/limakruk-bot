@@ -42,7 +42,7 @@ class Matchmaking:
         # (opponent name, game aspect) --> other bot is likely to accept challenge
         # game aspect is the one the challenged bot objects to and is one of:
         #   - game speed (bullet, blitz, etc.)
-        #   - variant (standard, horde, etc.)
+        #   - variant (makruk, makpong, etc.)
         #   - casual/rated
         #   - empty string (if no other reason is given or self.filter_type is COARSE)
         self.challenge_type_acceptable: defaultdict[tuple[str, str], Timer] = defaultdict(Timer)
@@ -403,7 +403,7 @@ class Matchmaking:
 
 def game_category(variant: str, base_time: int, increment: int, num_days: int) -> str:
     """
-    Get the game type (e.g. bullet, atomic, classical). Lichess has one rating for every variant regardless of time control.
+    Get the game type (e.g. bullet, makpong, classical). Lichess has one rating for every variant regardless of time control.
 
     :param variant: The game's variant.
     :param base_time: The base time in seconds.
@@ -412,7 +412,7 @@ def game_category(variant: str, base_time: int, increment: int, num_days: int) -
     :return: The game category.
     """
     game_duration = base_time + increment * 40
-    if variant != "standard":
+    if variant != "makruk":
         return variant
     if num_days:
         return "correspondence"

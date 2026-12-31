@@ -7,7 +7,6 @@ from collections import defaultdict
 from requests.exceptions import HTTPError, ReadTimeout
 from requests.models import Response
 import logging
-import os
 import pytest
 from typing import cast
 from unittest.mock import Mock, patch
@@ -47,7 +46,7 @@ def test_init_accepts_bot_play_scope() -> None:
     token_response: TOKEN_TESTS_TYPE = {test_value: {"scopes": "challenge:read,bot:play"}}
 
     with patch.object(lichess.Lichess, "api_post", return_value=token_response) as api_post:
-        li = lichess.Lichess(test_value, "lichess", "0.0.0", logging.DEBUG, 3)
+        li = lichess.Lichess(test_value, "lichess", "0.0.0", logging.DEBUG)
 
     assert li.header["Authorization"] == f"Bearer {test_value}"
     api_post.assert_called_once_with("token_test", data=test_value)
@@ -59,7 +58,7 @@ def test_init_rejects_unknown_token() -> None:
         patch.object(lichess.Lichess, "api_post", return_value={}),
         pytest.raises(RuntimeError, match="retrieving information about the bot's token"),
     ):
-        lichess.Lichess("test-token", "lichess", "0.0.0", logging.DEBUG, 3)
+        lichess.Lichess("test-token", "lichess", "0.0.0", logging.DEBUG)
 
 
 def test_init_rejects_token_without_bot_play_scope() -> None:
@@ -71,7 +70,7 @@ def test_init_rejects_token_without_bot_play_scope() -> None:
         patch.object(lichess.Lichess, "api_post", return_value=token_response),
         pytest.raises(RuntimeError, match="bot:play"),
     ):
-        lichess.Lichess(test_value, "lichess", "0.0.0", logging.DEBUG, 3)
+        lichess.Lichess(test_value, "lichess", "0.0.0", logging.DEBUG)
 
 
 def test_get_profile_returns_profile_and_sets_user_agent() -> None:
@@ -203,7 +202,7 @@ def test_challenge_read_timeout_is_not_retried() -> None:
     li = lichess_with_session(session)
 
     with pytest.raises(lichess.ChallengeTimeoutError):
-        li.challenge("opponent", {"rated": True, "variant": "standard", "clock.limit": 180, "clock.increment": 2})
+        li.challenge("opponent", {"rated": True, "variant": "makruk", "clock.limit": 180, "clock.increment": 2})
 
     session.post.assert_called_once()
 
@@ -246,42 +245,12 @@ def test_failed_chat_message_does_not_raise() -> None:
     li.chat("game_id", "player", "Good luck!")
 
 
-def test_lichess() -> None:
-    """Test the lichess communication."""
-    token = os.environ.get("LICHESS_BOT_TEST_TOKEN")
-    if not token:
-        pytest.skip("Lichess-bot test token must be set.")
-    li = lichess.Lichess(token, "https://lichess.org/", "0.0.0", logging.DEBUG, 3)
-    assert len(li.get_online_bots()) > 20
-    profile = li.get_profile()
-    profile["seenAt"] = 1700000000000
-    add_default_profile_values(profile)
-    assert profile == {"blocking": False,
-                       "count": {"all": 12, "bookmark": 0, "draw": 1, "import": 0,
-                                 "loss": 8, "me": 0, "playing": 0, "rated": 0, "win": 3},
-                       "createdAt": 1627834995597, "followable": False, "following": False, "id": "badsunfish",
-                       "perfs": {"blitz": {"games": 0, "prog": 0, "prov": True, "rating": 1500, "rd": 500},
-                                 "bullet": {"games": 0, "prog": 0, "prov": True, "rating": 1500, "rd": 500},
-                                 "classical": {"games": 0, "prog": 0, "prov": True, "rating": 1500, "rd": 500},
-                                 "correspondence": {"games": 0, "prog": 0, "prov": True, "rating": 1500, "rd": 500},
-                                 "rapid": {"games": 0, "prog": 0, "prov": True, "rating": 1500, "rd": 500}},
-                       "playTime": {"human": 1595, "total": 1873, "tv": 0}, "seenAt": 1700000000000, "title": "BOT",
-                       "url": "https://lichess.org/@/BadSunfish", "username": "BadSunfish"}
-    assert li.get_ongoing_games() == []
-    assert li.is_online("NNWithSF") is False
-    public_data = li.get_public_data("lichapibot")
-    for key in public_data["perfs"]:
-        public_data["perfs"][key]["rd"] = 0
-    add_default_profile_values(public_data)
-    assert public_data == {"blocking": False, "count": {"all": 15774, "bookmark": 0, "draw": 3009,
-                                                        "import": 0, "loss": 6423,
-                                                        "me": 0, "playing": 0, "rated": 15121, "win": 6342},
-                           "createdAt": 1524037267522, "followable": False, "following": False, "id": "lichapibot",
-                           "perfs": {"blitz": {"games": 2430, "prog": 3, "prov": True, "rating": 2388, "rd": 0},
-                                     "bullet": {"games": 7293, "prog": 9, "prov": True, "rating": 2298, "rd": 0},
-                                     "classical": {"games": 0, "prog": 0, "prov": True, "rating": 1500, "rd": 0},
-                                     "correspondence": {"games": 0, "prog": 0, "prov": True, "rating": 1500, "rd": 0},
-                                     "rapid": {"games": 993, "prog": -80, "prov": True, "rating": 2363, "rd": 0}},
-                           "playTime": {"total": 4111502, "tv": 1582068, "human": 534785}, "profile": {},
-                           "seenAt": 1669272254317, "title": "BOT", "tosViolation": True,
-                           "url": "https://lichess.org/@/lichapibot", "username": "lichapibot"}
+def test_token_survives_a_retry(caplog: pytest.LogCaptureFixture) -> None:
+    """The token is hidden from the log, but it is still sent when a slow token test is tried again."""
+    session = Mock()
+    session.post.side_effect = [ReadTimeout(), Mock(status_code=200, json=lambda: {"secret": {"scopes": "bot:play"}})]
+    li = lichess_with_session(session)
+    with caplog.at_level(logging.DEBUG):
+        li.api_post("token_test", data="secret")
+    assert [call.kwargs["data"] for call in session.post.call_args_list] == ["secret", "secret"]
+    assert "secret" not in caplog.text

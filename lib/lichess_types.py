@@ -1,8 +1,9 @@
 """Some type hints that can be accessed by all other python files."""
 from typing import Any, TypedDict, Literal, TypeAlias, NotRequired
 from collections.abc import Callable, Iterator
-from chess.engine import PovWdl, PovScore, PlayResult, Limit, Opponent
-from chess import Move, Board
+from chess.engine import PovWdl, PovScore, Limit, Opponent
+from chess import Move
+from lib.makruk import Board
 from queue import Queue
 import logging
 import datetime
@@ -10,13 +11,12 @@ from enum import StrEnum
 from types import TracebackType
 
 COMMANDS_TYPE: TypeAlias = list[str]
-MOVE: TypeAlias = PlayResult | list[Move]
+MOVE: TypeAlias = list[Move] | None
 CORRESPONDENCE_QUEUE_TYPE: TypeAlias = Queue[tuple[str, str]]
 LOGGING_QUEUE_TYPE: TypeAlias = Queue[logging.LogRecord]
 REQUESTS_PAYLOAD_TYPE: TypeAlias = dict[str, str | int | bool]
 GO_COMMANDS_TYPE: TypeAlias = dict[str, str]
-EGTPATH_TYPE: TypeAlias = dict[str, str]
-OPTIONS_GO_EGTB_TYPE: TypeAlias = dict[str, str | int | bool | EGTPATH_TYPE | GO_COMMANDS_TYPE | None]
+OPTIONS_GO_TYPE: TypeAlias = dict[str, str | int | bool | GO_COMMANDS_TYPE | None]
 OPTIONS_TYPE: TypeAlias = dict[str, str | int | bool | None]
 HOMEMADE_ARGS_TYPE: TypeAlias = Limit | bool | MOVE
 
@@ -356,144 +356,6 @@ class FilterType(StrEnum):
     Won't challenge the opponent to a game of the same mode, speed, and variant
     based on the reason for the opponent declining the challenge.
     """
-
-
-class ChessDBMoveType(TypedDict):
-    """Type hint for a move returned by chessdb (opening & egtb)."""
-
-    uci: str
-    san: NotRequired[str]
-    score: int
-    rank: NotRequired[int]
-    note: NotRequired[str]
-    winrate: NotRequired[str]
-
-
-class LichessPvType(TypedDict):
-    """Type hint for a move returned by lichess cloud analysis."""
-
-    moves: str
-    cp: int
-
-
-class LichessExplorerGameType(TypedDict):
-    """Type hint for a game returned by lichess explorer."""
-
-    id: NotRequired[str]
-    winner: NotRequired[str | None]
-    speed: NotRequired[str]
-    mode: NotRequired[str]
-    black: NotRequired[dict[str, str | int]]
-    white: NotRequired[dict[str, str | int]]
-    year: NotRequired[int]
-    month: NotRequired[str]
-
-
-class LichessEGTBMoveType(TypedDict):
-    """Type hint for the moves returned by the lichess egtb."""
-
-    uci: str
-    san: str
-    zeroing: bool
-    checkmate: bool
-    stalemate: bool
-    variant_win: bool
-    variant_loss: bool
-    insufficient_material: bool
-    dtz: int | None
-    precise_dtz: int | None
-    dtc: int | None
-    dtm: int | None
-    dtw: int | None
-    category: str
-
-
-class OnlineMoveType(TypedDict):
-    """Type hint for a move returned by an online source."""
-
-    # chessdb
-    uci: str
-    san: str
-    score: int
-    rank: int
-    note: str
-    winrate: str
-
-    # lichess explorer
-    # uci: str  (duplicate)
-    # san: str  (duplicate)
-    averageRating: int
-    performance: int
-    white: int
-    black: int
-    draws: int
-    game: LichessExplorerGameType | None
-
-    # lichess egtb
-    # uci: str  (duplicate)
-    # san: str  (duplicate)
-    zeroing: bool
-    checkmate: bool
-    stalemate: bool
-    variant_win: bool
-    variant_loss: bool
-    insufficient_material: bool
-    dtz: int | None
-    precise_dtz: int | None
-    dtm: int | None
-    dtw: int | None
-    dtc: int | None
-    category: str
-
-
-class OnlineType(TypedDict):
-    """Type hint for moves returned by an online source."""
-
-    # lichess egtb
-    checkmate: NotRequired[bool]
-    stalemate: NotRequired[bool]
-    variant_win: NotRequired[bool]
-    variant_loss: NotRequired[bool]
-    insufficient_material: NotRequired[bool]
-    dtz: NotRequired[int | None]
-    precise_dtz: NotRequired[int | None]
-    dtm: NotRequired[int | None]
-    dtw: NotRequired[int | None]
-    dtc: NotRequired[int | None]
-    category: NotRequired[str]
-    # moves: list[LichessEGTBMoveType]
-
-    # lichess explorer
-    white: NotRequired[int]
-    black: NotRequired[int]
-    draws: NotRequired[int]
-    # moves: list[LichessExplorerMoveType]
-    topGames: NotRequired[list[LichessExplorerGameType]]
-    recentGames: NotRequired[list[LichessExplorerGameType]]
-    opening: NotRequired[dict[str, str] | None]
-    queuePosition: NotRequired[int]
-
-    # lichess cloud
-    fen: NotRequired[str]
-    knodes: NotRequired[int]
-    ply: NotRequired[str]
-    depth: NotRequired[int]
-    pvs: NotRequired[list[LichessPvType]]
-    error: NotRequired[str]
-
-    # chessdb (opening & egtb)
-    status: NotRequired[str]
-    # moves: list[ChessDBMoveType]
-    # ply: str  (duplicate)
-    score: NotRequired[int]
-    # depth: int  (duplicate)
-    pv: NotRequired[list[str]]
-    pvSAN: NotRequired[list[str]]
-    move: NotRequired[str]
-    egtb: NotRequired[str]
-
-    # all
-    moves: NotRequired[list[OnlineMoveType]]
 
 
 class TokenTestType(TypedDict):

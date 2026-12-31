@@ -15,7 +15,7 @@ def test_challenge() -> None:
     challenge: ChallengeType = {"id": "zzzzzzzz", "url": "https://lichess.org/zzzzzzzz", "status": "created",
                                 "challenger": {"id": "c", "name": "c", "rating": 2000, "title": None, "online": True},
                                 "destUser": {"id": "b", "name": "b", "rating": 3000, "title": "BOT", "online": True},
-                                "variant": {"key": "standard", "name": "Standard", "short": "Std"}, "rated": False,
+                                "variant": {"key": "makruk", "name": "Makruk", "short": "Makruk"}, "rated": False,
                                 "speed": "bullet",
                                 "timeControl": {"type": "clock", "limit": 90, "increment": 1, "show": "1.5+1"},
                                 "color": "random", "finalColor": "white", "perf": {"icon": "\ue032", "name": "Bullet"}}
@@ -25,7 +25,7 @@ def test_challenge() -> None:
                                                "rapid": {"games": 100, "rating": 3000, "rd": 150, "prog": -10},
                                                "classical": {"games": 100, "rating": 3000, "rd": 150, "prog": -10},
                                                "correspondence": {"games": 100, "rating": 3000, "rd": 150, "prog": -10},
-                                               "antichess": {"games": 100, "rating": 3000, "rd": 150, "prog": -10,
+                                               "makpong": {"games": 100, "rating": 3000, "rd": 150, "prog": -10,
                                                              "prov": True}},
                                      "title": "BOT", "createdAt": 1500000000000,
                                      "profile": {"bio": "This is my bio",
@@ -53,7 +53,7 @@ def test_challenge() -> None:
     challenge_model = model.Challenge(challenge, user_profile)
     assert challenge_model.id == "zzzzzzzz"
     assert challenge_model.rated is False
-    assert challenge_model.variant == "standard"
+    assert challenge_model.variant == "makruk"
     assert challenge_model.speed == "bullet"
     assert challenge_model.time_control["show"] == "1.5+1"
     assert challenge_model.color == "white"
@@ -72,7 +72,7 @@ def test_challenge_rating_filters() -> None:
     challenge: ChallengeType = {"id": "zzzzzzzz", "url": "https://lichess.org/zzzzzzzz", "status": "created",
                                 "challenger": {"id": "c", "name": "c", "rating": 2000, "title": None, "online": True},
                                 "destUser": {"id": "b", "name": "b", "rating": 3000, "title": "BOT", "online": True},
-                                "variant": {"key": "standard", "name": "Standard", "short": "Std"}, "rated": False,
+                                "variant": {"key": "makruk", "name": "Makruk", "short": "Makruk"}, "rated": False,
                                 "speed": "bullet",
                                 "timeControl": {"type": "clock", "limit": 90, "increment": 1, "show": "1.5+1"},
                                 "color": "random", "finalColor": "white", "perf": {"icon": "\ue032", "name": "Bullet"}}
@@ -140,7 +140,7 @@ def test_challenge_rating_filters() -> None:
 
 def test_game() -> None:
     """Test the game model."""
-    game: GameEventType = {"id": "zzzzzzzz", "variant": {"key": "standard", "name": "Standard", "short": "Std"},
+    game: GameEventType = {"id": "zzzzzzzz", "variant": {"key": "makruk", "name": "Makruk", "short": "Makruk"},
                            "speed": "bullet", "perf": {"name": "Bullet"}, "rated": False, "createdAt": 1700000000000,
                            "white": {"id": "c", "name": "c", "title": None, "rating": 2000},
                            "black": {"id": "b", "name": "b", "title": "BOT", "rating": 3000},
@@ -158,36 +158,7 @@ def test_game() -> None:
     assert game_model.my_color == "black"
     assert game_model.url() == "https://lichess.org/zzzzzzzz/black"
     assert game_model.short_url() == "https://lichess.org/zzzzzzzz"
-    assert game_model.pgn_event() == "Casual Bullet game"
-    assert game_model.time_control() == "90+1"
     assert game_model.is_abortable() is True
-
-
-def test_game_result() -> None:
-    """Test the PGN result of a finished game for each way the game can end."""
-    game: GameEventType = {"id": "zzzzzzzz", "variant": {"key": "standard", "name": "Standard", "short": "Std"},
-                           "speed": "bullet", "perf": {"name": "Bullet"}, "rated": False, "createdAt": 1700000000000,
-                           "white": {"id": "c", "name": "c", "title": None, "rating": 2000},
-                           "black": {"id": "b", "name": "b", "title": "BOT", "rating": 3000},
-                           "initialFen": "startpos", "clock": {"initial": 90000, "increment": 1000}, "type": "gameFull",
-                           "state": {"type": "gameState", "moves": "", "wtime": 90000, "btime": 90000, "winc": 1000,
-                                     "binc": 1000, "status": "started"}}
-    game_model = model.Game(game, "b", "https://lichess.org/", datetime.timedelta(seconds=30))
-
-    expected_results = [("mate", "white", "1-0"),
-                        ("resign", "black", "0-1"),
-                        ("draw", None, "1/2-1/2"),
-                        ("stalemate", None, "1/2-1/2"),
-                        ("outoftime", None, "1/2-1/2"),
-                        ("outoftime", "black", "0-1"),
-                        ("aborted", None, "*"),
-                        ("started", None, "*")]
-    for status, winner, expected_result in expected_results:
-        game_model.state["status"] = status
-        game_model.state.pop("winner", None)
-        if winner:
-            game_model.state["winner"] = winner
-        assert game_model.result() == expected_result, status
 
 
 def test_player() -> None:
@@ -196,17 +167,3 @@ def test_player() -> None:
     player_model = model.Player(player)
     assert player_model.is_bot is True
     assert str(player_model) == "BOT b (3000)"
-
-
-def test_is_chess_960() -> None:
-    """Test the is_chess_960 function."""
-    items = [
-        {"fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "type": "standard", "is_960": False},
-        {"fen": "brnkrqnb/pppppppp/8/8/8/8/PPPPPPPP/BRNKRQNB w KQkq - 0 1", "type": "960", "is_960": True},  # pos1
-        {"fen": "nrbbnkqr/pppppppp/8/8/8/8/PPPPPPPP/NRBBNKQR w KQkq - 0 1", "type": "960", "is_960": True},  # pos2
-    ]
-    for item in items:
-        fen = str(item["fen"])
-        expected = item["is_960"]
-        result = model.is_chess_960(fen)
-        assert result == expected

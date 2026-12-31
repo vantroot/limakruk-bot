@@ -3,21 +3,16 @@ import math
 from urllib.parse import urljoin
 import logging
 import datetime
-import chess
 from enum import StrEnum
 from typing import ClassVar
 from lib.blocklist import OnlineBlocklist
-from lib.timer import Timer, msec, seconds, sec_str, to_msec, to_seconds, years
+from lib.timer import Timer, msec, seconds, to_msec, to_seconds, years
 from lib.config import Configuration
 from collections import defaultdict, Counter
+from lib.makruk import VARIANTS, perf_key
 from lib.lichess_types import UserProfileType, ChallengeType, GameEventType, PlayerType, ActiveGames
 
 logger = logging.getLogger(__name__)
-
-
-def is_chess_960(fen: str) -> bool:
-    """Determine whether an FEN string represents a chess960 game."""
-    return chess.Board(fen) != chess.Board(fen, chess960=True)
 
 
 class Challenge:
@@ -30,6 +25,7 @@ class Challenge:
         self.variant = challenge_info["variant"]["key"]
         self.perf_name = challenge_info["perf"]["name"]
         self.speed = challenge_info["speed"]
+        self.perf_key = perf_key(self.variant, self.speed)
         self.increment = challenge_info.get("timeControl", {}).get("increment")
         self.base = challenge_info.get("timeControl", {}).get("limit")
         self.days = challenge_info.get("timeControl", {}).get("daysPerTurn")
@@ -43,16 +39,7 @@ class Challenge:
 
     def is_supported_variant(self, challenge_cfg: Configuration) -> bool:
         """Check whether the variant is supported."""
-        if self.variant not in challenge_cfg.variants:
-            return False
-
-        if self.initial_fen == "startpos":
-            return True
-
-        if is_chess_960(self.initial_fen):
-            return "chess960" in challenge_cfg.variants
-
-        return True
+        return self.variant in challenge_cfg.variants and self.variant in VARIANTS
 
     def is_supported_time_control(self, challenge_cfg: Configuration) -> bool:
         """Check whether the time control is supported."""
@@ -98,7 +85,7 @@ class Challenge:
         rating_diff: int | None = challenge_cfg.rating_difference
 
         if rating_diff is not None:
-            bot_rating = user_profile.get("perfs", {}).get(self.perf_name.lower(), {}).get("rating")
+            bot_rating = user_profile.get("perfs", {}).get(self.perf_key, {}).get("rating")
             if bot_rating:
                 min_rating = max(min_rating, bot_rating - rating_diff)
                 max_rating = min(max_rating, bot_rating + rating_diff)
@@ -118,7 +105,7 @@ class Challenge:
 
     def decline_due_to(self, requirement_met: bool, decline_reason: str) -> str:
         """
-        Get the reason lichess-bot declined an incoming challenge.
+        Get the reason Limakruk Bot declined an incoming challenge.
 
         :param requirement_met: Whether a requirement is met.
         :param decline_reason: The reason we declined the challenge if the requirement wasn't met.
@@ -202,7 +189,7 @@ class Game:
         self.clock_initial = msec(clock.get("initial", ten_years_in_ms))
         self.clock_increment = msec(clock.get("increment", 0))
         self.perf_name = (game_info.get("perf") or {}).get("name", "{perf?}")
-        self.variant_name = game_info["variant"]["name"]
+        self.variant = game_info["variant"]["key"]
         self.mode = "rated" if game_info.get("rated") else "casual"
         self.white = Player(game_info["white"])
         self.black = Player(game_info["black"])
@@ -227,17 +214,6 @@ class Game:
     def short_url(self) -> str:
         """Get the short url of the game."""
         return urljoin(self.base_url, self.id)
-
-    def pgn_event(self) -> str:
-        """Get the event to write in the PGN file."""
-        if self.variant_name in ["Standard", "From Position"]:
-            return f"{self.mode.title()} {self.perf_name.title()} game"
-        else:
-            return f"{self.mode.title()} {self.variant_name} game"
-
-    def time_control(self) -> str:
-        """Get the time control of the game."""
-        return f"{sec_str(self.clock_initial)}+{sec_str(self.clock_increment)}"
 
     def is_abortable(self) -> bool:
         """Whether the game can be aborted."""
@@ -276,28 +252,6 @@ class Game:
         btime = msec(self.state["btime"])
         return wtime if self.is_white else btime
 
-    def result(self) -> str:
-        """Get the result of the game."""
-        class GameEnding(StrEnum):
-            WHITE_WINS = "1-0"
-            BLACK_WINS = "0-1"
-            DRAW = "1/2-1/2"
-            INCOMPLETE = "*"
-
-        winner = self.state.get("winner")
-        termination = self.state.get("status")
-
-        if winner == "white":
-            result = GameEnding.WHITE_WINS
-        elif winner == "black":
-            result = GameEnding.BLACK_WINS
-        elif termination in [Termination.DRAW, Termination.STALEMATE, Termination.TIMEOUT]:
-            result = GameEnding.DRAW
-        else:
-            result = GameEnding.INCOMPLETE
-
-        return result.value
-
     def __str__(self) -> str:
         """Get a string representation of `Game`."""
         return f"{self.url()} {self.perf_name} vs {self.opponent} ({self.id})"
@@ -312,7 +266,7 @@ class Player:
 
     # Names of players known to be bots. Populated as bot players are seen
     # (from challenge and gameFull events, which carry the title) so that any
-    # part of lichess-bot can later tell whether a player is a bot given only
+    # part of Limakruk Bot can later tell whether a player is a bot given only
     # their name -- e.g. in the gameStart event, which omits the title.
     bot_names: ClassVar[set[str]] = set()
 

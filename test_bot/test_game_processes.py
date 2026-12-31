@@ -3,7 +3,6 @@ import json
 import logging
 from collections.abc import Callable, Generator
 from typing import cast
-import chess
 import pytest
 from requests.exceptions import HTTPError
 from lib import lichess, lichess_bot, model
@@ -148,7 +147,7 @@ class StaleOngoingGamesLichess:
 def make_game(status: str) -> model.Game:
     """Make a game whose last game state has the given status."""
     return model.Game({"id": "abcdefgh",
-                       "variant": {"key": "standard", "name": "Standard", "short": "Std"},
+                       "variant": {"key": "makruk", "name": "Makruk", "short": "Makruk"},
                        "clock": {"initial": 60000, "increment": 2000},
                        "speed": "bullet",
                        "perf": {"name": "Bullet"},
@@ -196,10 +195,7 @@ def test_game_stream_reopen_delay() -> None:
 
 def test_stalemate_is_reported_as_a_draw(caplog: pytest.LogCaptureFixture) -> None:
     """A game that ends in stalemate is logged as a draw, not as an adjourned game."""
-    board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
-    assert board.is_stalemate()
-
     with caplog.at_level(logging.INFO, logger=lichess_bot.logger.name):
-        lichess_bot.tell_user_game_result(make_game("stalemate"), board)
+        lichess_bot.tell_user_game_result(make_game("stalemate"))
 
     assert caplog.messages == ["Game ended in a draw.", "Game ended by stalemate"]

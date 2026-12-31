@@ -1,4 +1,4 @@
-"""Code related to the config that lichess-bot uses."""
+"""Code related to the config that Limakruk Bot uses."""
 from __future__ import annotations
 import yaml
 import os
@@ -7,6 +7,7 @@ import math
 from typing import Any
 from collections.abc import ItemsView, Callable
 from lib.lichess_types import CONFIG_DICT_TYPE, FilterType
+from lib.makruk import VARIANTS
 from lib.timer import minutes, days
 
 logger = logging.getLogger(__name__)
@@ -156,57 +157,12 @@ def insert_default_values(CONFIG: CONFIG_DICT_TYPE) -> None:
     set_config_default(CONFIG, "engine", key="working_dir", default=os.getcwd(), force_empty_values=True)
     set_config_default(CONFIG, "engine", key="silence_stderr", default=False)
     set_config_default(CONFIG, "engine", "draw_or_resign", key="offer_draw_enabled", default=False)
-    set_config_default(CONFIG, "engine", "draw_or_resign", key="offer_draw_for_egtb_zero", default=True)
     set_config_default(CONFIG, "engine", "draw_or_resign", key="resign_enabled", default=False)
-    set_config_default(CONFIG, "engine", "draw_or_resign", key="resign_for_egtb_minus_two", default=True)
     set_config_default(CONFIG, "engine", "draw_or_resign", key="resign_moves", default=3)
     set_config_default(CONFIG, "engine", "draw_or_resign", key="resign_score", default=-1000)
     set_config_default(CONFIG, "engine", "draw_or_resign", key="offer_draw_moves", default=5)
     set_config_default(CONFIG, "engine", "draw_or_resign", key="offer_draw_score", default=0)
     set_config_default(CONFIG, "engine", "draw_or_resign", key="offer_draw_pieces", default=10)
-    set_config_default(CONFIG, "engine", "online_moves", key="max_out_of_book_moves", default=10)
-    set_config_default(CONFIG, "engine", "online_moves", key="max_retries", default=2, force_empty_values=True)
-    set_config_default(CONFIG, "engine", "online_moves", key="max_depth", default=math.inf, force_empty_values=True)
-    set_config_default(CONFIG, "engine", "online_moves", "online_egtb", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "online_moves", "online_egtb", key="source", default="lichess")
-    set_config_default(CONFIG, "engine", "online_moves", "online_egtb", key="min_time", default=20)
-    set_config_default(CONFIG, "engine", "online_moves", "online_egtb", key="max_time", default=10800)
-    set_config_default(CONFIG, "engine", "online_moves", "online_egtb", key="max_pieces", default=7)
-    set_config_default(CONFIG, "engine", "online_moves", "online_egtb", key="move_quality", default="best")
-    set_config_default(CONFIG, "engine", "online_moves", "chessdb_book", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "online_moves", "chessdb_book", key="min_time", default=20)
-    set_config_default(CONFIG, "engine", "online_moves", "chessdb_book", key="max_time", default=10800)
-    set_config_default(CONFIG, "engine", "online_moves", "chessdb_book", key="move_quality", default="good")
-    set_config_default(CONFIG, "engine", "online_moves", "chessdb_book", key="min_depth", default=20)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_cloud_analysis", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_cloud_analysis", key="min_time", default=20)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_cloud_analysis", key="max_time", default=10800)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_cloud_analysis", key="move_quality", default="best")
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_cloud_analysis", key="min_depth", default=20)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_cloud_analysis", key="min_knodes", default=0)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_cloud_analysis", key="max_score_difference", default=50)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_opening_explorer", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_opening_explorer", key="min_time", default=20)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_opening_explorer", key="max_time", default=10800)
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_opening_explorer", key="source", default="masters")
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_opening_explorer", key="player_name", default="")
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_opening_explorer", key="sort", default="winrate")
-    set_config_default(CONFIG, "engine", "online_moves", "lichess_opening_explorer", key="min_games", default=10)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "syzygy", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "syzygy", key="max_pieces", default=7)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "syzygy", key="move_quality", default="best")
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "gaviota", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "gaviota", key="max_pieces", default=5)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "gaviota", key="move_quality", default="best")
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "gaviota", key="min_dtm_to_consider_as_wdl_1", default=120)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "chesstb", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "chesstb", key="max_pieces", default=7)
-    set_config_default(CONFIG, "engine", "lichess_bot_tbs", "chesstb", key="move_quality", default="best")
-    set_config_default(CONFIG, "engine", "polyglot", key="enabled", default=False)
-    set_config_default(CONFIG, "engine", "polyglot", key="max_depth", default=8)
-    set_config_default(CONFIG, "engine", "polyglot", key="selection", default="weighted_random")
-    set_config_default(CONFIG, "engine", "polyglot", key="min_weight", default=1)
-    set_config_default(CONFIG, "engine", "polyglot", key="normalization", default="none")
     set_config_default(CONFIG, "challenge", key="concurrency", default=1)
     set_config_default(CONFIG, "challenge", key="games_reserved_for_humans", default=0)
     set_config_default(CONFIG, "challenge", key="sort_by", default="best")
@@ -311,14 +267,9 @@ def validate_config(CONFIG: CONFIG_DICT_TYPE) -> None:
     config_assert(os.access(engine, os.X_OK) or CONFIG["engine"]["protocol"] == "homemade",
                   f"The engine {engine} doesn't have execute (x) permission. Try: chmod +x {engine}")
 
-    if CONFIG["engine"]["protocol"] == "xboard":
-        for section, subsection in (("online_moves", "online_egtb"),
-                                    ("lichess_bot_tbs", "syzygy"),
-                                    ("lichess_bot_tbs", "gaviota"),
-                                    ("lichess_bot_tbs", "chesstb")):
-            online_section = (CONFIG["engine"].get(section) or {}).get(subsection) or {}
-            config_assert(online_section.get("move_quality") != "suggest" or not online_section.get("enabled"),
-                          f"XBoard engines can't be used with `move_quality` set to `suggest` in {subsection}.")
+    unknown_variants = set(CONFIG["challenge"].get("variants") or []) - set(VARIANTS)
+    config_assert(not unknown_variants, f"Unknown variants in challenge.variants: {', '.join(sorted(unknown_variants))}. "
+                                        f"Please choose from {', '.join(VARIANTS)}.")
 
     config_warn(CONFIG["challenge"]["concurrency"] > 0, "With challenge.concurrency set to 0, the bot won't accept or create "
                                                         "any challenges.")
@@ -398,45 +349,6 @@ def validate_config(CONFIG: CONFIG_DICT_TYPE) -> None:
     config_assert(matchmaking.get("rating_preference") in ["none", "high", "low"],
                   f"{matchmaking.get('rating_preference')} is not a valid `matchmaking:rating_preference` option. "
                   f"Valid options are 'none', 'high', or 'low'.")
-
-    selection_choices = {"polyglot": ["weighted_random", "uniform_random", "best_move"],
-                         "chessdb_book": ["all", "good", "best"],
-                         "lichess_cloud_analysis": ["good", "best"],
-                         "online_egtb": ["best", "suggest"]}
-    for db_name, valid_selections in selection_choices.items():
-        is_online = db_name != "polyglot"
-        db_section = (CONFIG["engine"].get("online_moves") or {}) if is_online else CONFIG["engine"]
-        db_config = db_section.get(db_name) or {}
-        select_key = "selection" if db_name == "polyglot" else "move_quality"
-        selection = db_config.get(select_key)
-        select = f"{'online_moves:' if is_online else ''}{db_name}:{select_key}"
-        config_assert(selection in valid_selections,
-                      f"`{selection}` is not a valid `engine:{select}` value. "
-                      f"Please choose from {valid_selections}.")
-
-    polyglot_section = CONFIG["engine"].get("polyglot") or {}
-    config_assert(polyglot_section.get("normalization") in ["none", "max", "sum"],
-                  f"`{polyglot_section.get('normalization')}` is not a valid choice for "
-                  f"`engine:polyglot:normalization`. Please choose from ['none', 'max', 'sum'].")
-
-    lichess_tbs_config = CONFIG["engine"].get("lichess_bot_tbs") or {}
-    quality_selections = ["best", "suggest"]
-    for tb in ["syzygy", "gaviota", "chesstb"]:
-        selection = (lichess_tbs_config.get(tb) or {}).get("move_quality")
-        config_assert(selection in quality_selections,
-                      f"`{selection}` is not a valid choice for `engine:lichess_bot_tbs:{tb}:move_quality`. "
-                      f"Please choose from {quality_selections}.")
-
-    explorer_choices = {"source": ["lichess", "masters", "player"],
-                        "sort": ["winrate", "games_played"]}
-    explorer_config = (CONFIG["engine"].get("online_moves") or {}).get("lichess_opening_explorer")
-    if explorer_config:
-        for parameter, choice_list in explorer_choices.items():
-            explorer_choice = explorer_config.get(parameter)
-            config_assert(explorer_choice in choice_list,
-                          f"`{explorer_choice}` is not a valid"
-                          f" `engine:online_moves:lichess_opening_explorer:{parameter}`"
-                          f" value. Please choose from {choice_list}.")
 
 
 def load_config(config_file: str) -> Configuration:

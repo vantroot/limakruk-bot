@@ -1,4 +1,4 @@
-"""Starting point for lichess-bot."""
+"""Starting point for Limakruk Bot."""
 from lib.lichess_bot import start_program
 
 if __name__ == "__main__":

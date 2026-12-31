@@ -13,7 +13,8 @@ from collections.abc import Generator
 from typing import Self, cast
 from lib.lichess import Lichess as OriginalLichess, RateLimitedError
 from lib.timer import seconds, to_msec
-from lib.lichess_types import (UserProfileType, ChallengeType, REQUESTS_PAYLOAD_TYPE, GameType, OnlineType, PublicDataType,
+from lib.makruk import Board
+from lib.lichess_types import (UserProfileType, ChallengeType, REQUESTS_PAYLOAD_TYPE, GameType, PublicDataType,
                        BackoffDetails)
 
 # ruff: noqa: ARG002
@@ -38,7 +39,7 @@ class GameStream(Response):
     """Imitate lichess.org's GameStream. Used in tests."""
 
     def __init__(self,
-                 board_queue: Queue[chess.Board],
+                 board_queue: Queue[Board],
                  clock_queue: Queue[tuple[datetime.timedelta, datetime.timedelta, datetime.timedelta]]) -> None:
         """
         Capture the interprocess queues that will feed the gameStream with game information.
@@ -55,9 +56,7 @@ class GameStream(Response):
         """Send the game events to lichess-bot."""
         yield json.dumps(
             {"id": "zzzzzzzz",
-             "variant": {"key": "standard",
-                         "name": "Standard",
-                         "short": "Std"},
+             "variant": {"key": "makruk", "name": "Makruk", "short": "Makruk"},
              "clock": {"initial": 60000,
                        "increment": 2000},
              "speed": "bullet",
@@ -96,7 +95,7 @@ class GameStream(Response):
                               "winc": int(to_msec(increment)),
                               "binc": int(to_msec(increment))}
 
-            if board.is_game_over():
+            if not board.legal_moves:
                 new_game_state["status"] = "outoftime"
                 new_game_state["winner"] = "black"
                 yield json.dumps(new_game_state).encode("utf-8")
@@ -153,7 +152,7 @@ class Lichess(OriginalLichess):
 
     def __init__(self,
                  move_queue: Queue[chess.Move | None],
-                 board_queue: Queue[chess.Board],
+                 board_queue: Queue[Board],
                  clock_queue: Queue[tuple[datetime.timedelta, datetime.timedelta, datetime.timedelta]]) -> None:
         """
         Capture the interprocess queues to distribute them to the eventStream and gameStream instances.
@@ -250,11 +249,6 @@ class Lichess(OriginalLichess):
     def cancel(self, challenge_id: str) -> None:
         """Isn't used in tests."""
 
-    def online_book_get(self, path: str, params: dict[str, str | int] | None = None, *,
-                        stream: bool = False, authenticated: bool = False) -> OnlineType:
-        """Isn't used in tests."""
-        return {}
-
     def is_online(self, user_id: str) -> bool:
         """Return that a bot is online."""
         return True
@@ -280,7 +274,7 @@ class LichessWithDroppedGameStream(Lichess):
 
     def __init__(self,
                  move_queue: Queue[chess.Move | None],
-                 board_queue: Queue[chess.Board],
+                 board_queue: Queue[Board],
                  clock_queue: Queue[tuple[datetime.timedelta, datetime.timedelta, datetime.timedelta]]) -> None:
         """Count the game streams that lichess-bot opens."""
         super().__init__(move_queue, board_queue, clock_queue)
@@ -323,7 +317,7 @@ class LichessWithFailedMove(Lichess):
 
     def __init__(self,
                  move_queue: Queue[chess.Move | None],
-                 board_queue: Queue[chess.Board],
+                 board_queue: Queue[Board],
                  clock_queue: Queue[tuple[datetime.timedelta, datetime.timedelta, datetime.timedelta]]) -> None:
         """Count the game streams that lichess-bot opens."""
         super().__init__(move_queue, board_queue, clock_queue)

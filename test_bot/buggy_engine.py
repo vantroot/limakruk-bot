@@ -1,13 +1,12 @@
 """An engine that takes too much time to make a move during tests."""
 
-import chess
 import time
 import typing
 
 if typing.TYPE_CHECKING:
-    from test_bot.test_games import scholars_mate
+    from test_bot.test_games import short_game
 else:
-    from test_games import scholars_mate
+    from test_games import short_game
 
 assert input() == "uci"
 
@@ -19,11 +18,12 @@ def send_command(command: str) -> None:
 
 send_command("id name Procrastinator")
 send_command("id author lichess-bot-devs")
+send_command("option name UCI_Variant type combo default chess var chess var makruk")
 send_command("uciok")
 
 delay_performed = False
 just_started = True
-board = chess.Board()
+move_count = 0
 while True:
     command, *remaining = input().split()
     if command == "quit":
@@ -31,22 +31,14 @@ while True:
     elif command == "isready":
         send_command("readyok")
     elif command == "position":
-        spec_type, *remaining = remaining
-        assert spec_type == "startpos"
-        board = chess.Board()
-        if remaining:
-            moves_label, *move_list = remaining
-            assert moves_label == "moves"
-            for move in move_list:
-                board.push_uci(move)
-        if just_started and len(board.move_stack) > 1:
+        move_count = len(remaining) - remaining.index("moves") - 1 if "moves" in remaining else 0
+        if just_started and move_count > 1:
             delay_performed = True
     elif command == "go":
-        move_count = len(board.move_stack)
         if move_count == 3 and not delay_performed:
             send_command("info string delaying move")
             delay_performed = True
             time.sleep(11)
-        move = scholars_mate[move_count]
+        move = short_game[move_count]
         send_command(f"bestmove {move}")
         just_started = False

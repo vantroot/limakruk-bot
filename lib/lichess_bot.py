@@ -1,8 +1,7 @@
-"""The main module that controls lichess-bot."""
+"""The main module that controls Limakruk Bot."""
 import argparse
 import chess
 import chess.pgn
-from chess.variant import find_variant
 from lib import engine_wrapper, model, lichess, matchmaking
 import json
 import logging
@@ -27,6 +26,7 @@ import contextlib
 from lib.blocklist import OnlineBlocklist
 from lib.config import load_config, Configuration, log_config
 from lib.conversation import Conversation, ChatLine
+from lib.makruk import Board
 from lib.timer import Timer, seconds, msec, hours, to_seconds
 from lib.lichess import stop
 from lib.lichess_types import (UserProfileType, EventType, GameType, GameEventType, CONTROL_QUEUE_TYPE,
@@ -78,17 +78,17 @@ __version__ = versioning_info["lichess_bot_version"]
 
 
 def should_restart() -> bool:
-    """Decide whether to restart lichess-bot when exiting main program."""
+    """Decide whether to restart Limakruk Bot when exiting main program."""
     return stop.restart
 
 
 def disable_restart() -> None:
-    """Disable restarting lichess-bot when errors occur. Used during testing."""
+    """Disable restarting Limakruk Bot when errors occur. Used during testing."""
     stop.restart = False
 
 
 def signal_handler(signal: int, frame: FrameType | None) -> None:  # noqa: ARG001
-    """Terminate lichess-bot."""
+    """Terminate Limakruk Bot."""
     if not stop.terminated:
         logger.debug("Received SIGINT. Terminating client.")
         stop.terminated = True
@@ -98,6 +98,14 @@ def signal_handler(signal: int, frame: FrameType | None) -> None:  # noqa: ARG00
 
 
 signal.signal(signal.SIGINT, signal_handler)
+
+
+def sigterm_handler(number: int, frame: FrameType | None) -> None:
+    """Stop like Ctrl-C, which also reaches the child processes. Left running, they would keep using the account."""
+    for child in multiprocessing.active_children():
+        if child.pid:
+            os.kill(child.pid, signal.SIGINT)
+    signal_handler(number, frame)
 
 
 def upgrade_account(li: lichess.Lichess) -> bool:
@@ -245,15 +253,15 @@ def thread_logging_configurer(queue: LOGGING_QUEUE_TYPE) -> None:
 def start(li: lichess.Lichess, user_profile: UserProfileType, config: Configuration, logging_level: int,
           log_filename: str | None, disable_auto_logging: bool, one_game: bool = False) -> None:
     """
-    Start lichess-bot.
+    Start Limakruk Bot.
 
-    :param li: Provides communication with lichess.org.
+    :param li: Provides communication with limakruk.org.
     :param user_profile: Information on our bot.
     :param config: The config that the bot will use.
     :param logging_level: The logging level. Either `logging.INFO` or `logging.DEBUG`.
     :param log_filename: The filename to write the logs to. If it is `None` then the logs aren't written to a file.
     :param disable_auto_logging: Whether to disable automatic logging.
-    :param one_game: Whether the bot should play only one game. Only used in `test_bot/test_bot.py` to test lichess-bot.
+    :param one_game: Whether the bot should play only one game. Only used in `test_bot/test_bot.py` to test Limakruk Bot.
     """
     logger.info(f"You're now connected to {config.url} and awaiting challenges.")
     manager = multiprocessing.Manager()
@@ -331,7 +339,7 @@ def lichess_bot_main(li: lichess.Lichess,
     """
     Handle all the games and challenges.
 
-    :param li: Provides communication with lichess.org.
+    :param li: Provides communication with limakruk.org.
     :param user_profile: Information on our bot.
     :param config: The config that the bot will use.
     :param challenge_queue: The queue containing the challenges.
@@ -339,7 +347,7 @@ def lichess_bot_main(li: lichess.Lichess,
     :param correspondence_queue: The queue containing the correspondence games.
     :param logging_queue: The logging queue. Used by `logging_listener_proc`.
     :param pgn_queue: The queue containing the PGN games.
-    :param one_game: Whether the bot should play only one game. Only used in `test_bot/test_bot.py` to test lichess-bot.
+    :param one_game: Whether the bot should play only one game. Only used in `test_bot/test_bot.py` to test Limakruk Bot.
     """
     max_games = config.challenge.concurrency
     reserved_for_humans = min(config.challenge.games_reserved_for_humans, max_games)
@@ -369,7 +377,7 @@ def lichess_bot_main(li: lichess.Lichess,
     online_block_list = OnlineBlocklist(config.challenge.online_block_list)
 
     if config.quit_after_all_games_finish:
-        logger.info("When quitting, lichess-bot will first wait for all running games to finish.")
+        logger.info("When quitting, Limakruk Bot will first wait for all running games to finish.")
         logger.info("Press Ctrl-C twice to quit immediately.")
 
     with multiprocessing.pool.Pool(max_games + 1) as pool:
@@ -449,14 +457,14 @@ def next_event(control_queue: CONTROL_QUEUE_TYPE) -> EventType:
             return {}
     except Empty:
         logger.error("No events or pings from the lichess event stream in the last "
-                     f"{to_seconds(EVENT_STREAM_SILENCE_LIMIT):.0f} seconds. Restarting lichess-bot.")
+                     f"{to_seconds(EVENT_STREAM_SILENCE_LIMIT):.0f} seconds. Restarting Limakruk Bot.")
         stop.restart = True
         return {}
     except InterruptedError:
         return {}
 
     if "type" not in event:
-        logger.warning("Unable to handle response from lichess.org:")
+        logger.warning("Unable to handle response from limakruk.org:")
         logger.warning(event)
         control_queue.task_done()
         return {}
@@ -532,11 +540,11 @@ def accept_challenges(li: lichess.Lichess, challenge_queue: MULTIPROCESSING_LIST
 
 
 def check_online_status(li: lichess.Lichess, user_profile: UserProfileType, last_check_online_time: Timer) -> None:
-    """Check if lichess.org thinks the bot is online or not. If it isn't, we restart it."""
+    """Check if limakruk.org thinks the bot is online or not. If it isn't, we restart it."""
     if last_check_online_time.is_expired():
         try:
             if not li.is_online(user_profile["id"]):
-                logger.info("Will restart lichess-bot")
+                logger.info("Will restart Limakruk Bot")
                 stop.restart = True
             last_check_online_time.reset()
         except (HTTPError, ReadTimeout):
@@ -678,7 +686,7 @@ def play_game(li: lichess.Lichess,
     """
     Play a game.
 
-    :param li: Provides communication with lichess.org.
+    :param li: Provides communication with limakruk.org.
     :param game_id: The id of the game.
     :param control_queue: The control queue that contains events (adds `local_game_done` to the queue).
     :param user_profile: Information on our bot.
@@ -729,7 +737,7 @@ def play_game(li: lichess.Lichess,
 
             disconnect_time = correspondence_disconnect_time if not game.state.get("moves") else seconds(0)
             prior_game = None
-            board = chess.Board()
+            board = Board(game.variant, game.initial_fen)
             game_stream: Iterator[bytes] = itertools.chain([json.dumps(game.state).encode("utf-8")], lines)
             quit_after_all_games_finish = config.quit_after_all_games_finish
             stay_in_game = True
@@ -761,11 +769,10 @@ def play_game(li: lichess.Lichess,
                                              can_ponder,
                                              is_correspondence,
                                              correspondence_move_time,
-                                             engine_cfg,
                                              fake_think_time(config, board, game))
                             time.sleep(to_seconds(delay))
                         elif is_game_over(game):
-                            tell_user_game_result(game, board)
+                            tell_user_game_result(game)
                             engine.send_game_result(game, board)
                             conversation.send_message("player", goodbye)
                             conversation.send_message("spectator", goodbye_spectators)
@@ -796,7 +803,7 @@ def play_game(li: lichess.Lichess,
                     else:
                         stay_in_game = not isinstance(e, StopIteration) and move_attempted
 
-            pgn_record = try_get_pgn_game_record(li, config, game, board, engine)
+            pgn_record = try_get_pgn_game_record(li, config, game)
         final_queue_entries(control_queue, correspondence_queue, game, is_correspondence, pgn_record, pgn_queue)
         delete_takeback_record(game)
 
@@ -832,7 +839,7 @@ def game_stream_reopen_delay(previous_delay: datetime.timedelta, last_reopen: Ti
     Get how long to wait before reopening a game stream.
 
     The first reopen, and one after the stream has stayed open for a while, happen at once. A stream that fails
-    again soon after it was reopened waits twice as long as before, up to a limit, so lichess.org is not flooded.
+    again soon after it was reopened waits twice as long as before, up to a limit, so limakruk.org is not flooded.
 
     :param last_reopen: Reset at every reopen. A new `Timer()` is already expired, so the first reopen happens at once
         and gives the timer the duration a reopened stream must stay open to count as stable.
@@ -913,14 +920,14 @@ def get_greeting(greeting: str, greeting_cfg: Configuration, keyword_map: defaul
     return greeting_text.format_map(keyword_map)
 
 
-def say_hello(conversation: Conversation, hello: str, hello_spectators: str, board: chess.Board) -> None:
+def say_hello(conversation: Conversation, hello: str, hello_spectators: str, board: Board) -> None:
     """Send the greetings to the chat rooms."""
     if len(board.move_stack) < 2:
         conversation.send_message("player", hello)
         conversation.send_message("spectator", hello_spectators)
 
 
-def fake_think_time(config: Configuration, board: chess.Board, game: model.Game) -> datetime.timedelta:
+def fake_think_time(config: Configuration, board: Board, game: model.Game) -> datetime.timedelta:
     """Calculate how much time we should wait for fake_think_time."""
     sleep = seconds(0.0)
 
@@ -933,7 +940,7 @@ def fake_think_time(config: Configuration, board: chess.Board, game: model.Game)
     return sleep
 
 
-def print_move_number(board: chess.Board) -> None:
+def print_move_number(board: Board) -> None:
     """Log the move number."""
     logger.info("")
     logger.info(f"move: {len(board.move_stack) // 2 + 1}")
@@ -948,18 +955,9 @@ def next_update(lines: Iterator[bytes]) -> GameEventType:
     return upd
 
 
-def setup_board(game: model.Game) -> chess.Board:
+def setup_board(game: model.Game) -> Board:
     """Set up the board."""
-    if game.variant_name.lower() == "chess960":
-        board = chess.Board(game.initial_fen, chess960=True)
-    elif game.variant_name == "From Position":
-        fen = cast(str, game.initial_fen)
-        board = chess.Board(fen, chess960=model.is_chess_960(fen))
-
-    else:
-        VariantBoard = find_variant(game.variant_name)
-        board = VariantBoard()
-
+    board = Board(game.variant, game.initial_fen)
     for move in game.state["moves"].split():
         try:
             board.push_uci(move)
@@ -969,12 +967,12 @@ def setup_board(game: model.Game) -> chess.Board:
     return board
 
 
-def is_engine_move(game: model.Game, prior_game: model.Game | None, board: chess.Board) -> bool:
+def is_engine_move(game: model.Game, prior_game: model.Game | None, board: Board) -> bool:
     """Check whether it is the engine's turn."""
     return game_changed(game, prior_game) and bot_to_move(game, board)
 
 
-def bot_to_move(game: model.Game, board: chess.Board) -> bool:
+def bot_to_move(game: model.Game, board: Board) -> bool:
     """
     Determine whether it is the bot's move on the given board.
 
@@ -991,7 +989,7 @@ def is_game_over(game: model.Game) -> bool:
     return status != "started"
 
 
-def should_exit_game(board: chess.Board, game: model.Game, prior_game: model.Game | None, li: lichess.Lichess,
+def should_exit_game(board: Board, game: model.Game, prior_game: model.Game | None, li: lichess.Lichess,
                      is_correspondence: bool) -> bool:
     """Whether we should exit a game."""
     if (is_correspondence
@@ -1039,7 +1037,7 @@ def game_changed(current_game: model.Game, prior_game: model.Game | None) -> boo
     return current_game_moves_str != prior_game_moves_str
 
 
-def tell_user_game_result(game: model.Game, board: chess.Board) -> None:
+def tell_user_game_result(game: model.Game) -> None:
     """Log the game result."""
     winner = game.state.get("winner")
     termination = game.state.get("status")
@@ -1061,13 +1059,7 @@ def tell_user_game_result(game: model.Game, board: chess.Board) -> None:
     if termination in simple_endings:
         logger.info(simple_endings[termination])
     elif termination == model.Termination.DRAW:
-        draw_results = [(board.is_fifty_moves(), "Game drawn by 50-move rule."),
-                        (board.is_repetition(), "Game drawn by threefold repetition."),
-                        (board.is_insufficient_material(), "Game drawn from insufficient material."),
-                        (board.is_stalemate(), "Game drawn by stalemate."),
-                        (True, "Game drawn by agreement.")]
-        messages = [draw_message for is_result, draw_message in draw_results if is_result]
-        logger.info(messages[0])
+        logger.info("Game drawn by agreement, repetition, the counting rules or insufficient material.")
     elif termination == model.Termination.TIMEOUT:
         if winner:
             logger.info(f"{losing_name} forfeited on time.")
@@ -1079,79 +1071,21 @@ def tell_user_game_result(game: model.Game, board: chess.Board) -> None:
         logger.info(f"Game ended by {termination}")
 
 
-def try_get_pgn_game_record(li: lichess.Lichess, config: Configuration, game: model.Game, board: chess.Board,
-                            engine: engine_wrapper.EngineWrapper) -> str:
+def try_get_pgn_game_record(li: lichess.Lichess, config: Configuration, game: model.Game) -> str:
     """
-    Call `print_pgn_game_record` to write the game to a PGN file and handle errors raised by it.
+    Get the game as limakruk.org writes it, or an empty string if it cannot be had or is not wanted.
 
-    :param li: Provides communication with lichess.org.
+    :param li: Provides communication with the site.
     :param config: The config that the bot will use.
     :param game: Contains information about the game (e.g. the players' names).
-    :param board: The board. Contains the moves.
-    :param engine: The engine. Contains information about the moves (e.g. eval, PV, depth).
-    """
-    try:
-        return pgn_game_record(li, config, game, board, engine)
-    except Exception:
-        logger.exception("Error writing game record:")
-        return ""
-
-
-def pgn_game_record(li: lichess.Lichess, config: Configuration, game: model.Game, board: chess.Board,
-                    engine: engine_wrapper.EngineWrapper) -> str:
-    """
-    Return the text of the game's PGN.
-
-    :param li: Provides communication with lichess.org.
-    :param config: The config that the bot will use.
-    :param game: Contains information about the game (e.g. the players' names).
-    :param board: The board. Contains the moves.
-    :param engine: The engine. Contains information about the moves (e.g. eval, PV, depth).
     """
     if not config.pgn_directory:
         return ""
-
-    lichess_game_record = chess.pgn.read_game(io.StringIO(li.get_game_pgn(game.id))) or chess.pgn.Game()
     try:
-        # Recall previously written PGN file to retain engine evaluations.
-        previous_game_path = get_game_file_path(config,
-                                                game.id,
-                                                game.white.name,
-                                                game.black.name,
-                                                game.me.name,
-                                                is_game_over(game),
-                                                force_single=True)
-        with open(previous_game_path) as game_data:
-            game_record = chess.pgn.read_game(game_data) or lichess_game_record
-        game_record.headers.update(lichess_game_record.headers)
-    except FileNotFoundError:
-        game_record = lichess_game_record
-
-    fill_missing_pgn_headers(game_record, game)
-
-    current_node: chess.pgn.Game | chess.pgn.ChildNode = game_record.game()
-    lichess_node: chess.pgn.Game | chess.pgn.ChildNode = lichess_game_record.game()
-    for index, move in enumerate(board.move_stack):
-        next_node = current_node.next()
-        if next_node is None or next_node.move != move:
-            current_node = current_node.add_main_variation(move)
-        else:
-            current_node = next_node
-
-        next_lichess_node = lichess_node.next()
-        if next_lichess_node:
-            lichess_node = next_lichess_node
-            current_node.set_clock(lichess_node.clock())
-            current_comments = set(current_node.comments)
-            lichess_comments = set(lichess_node.comments)
-            current_node.comments = list(current_comments | lichess_comments)
-
-        commentary = engine.comment_for_board_index(index)
-        pv_node = current_node.parent.add_line(commentary["pv"]) if "pv" in commentary else current_node
-        pv_node.set_eval(commentary.get("score"), commentary.get("depth"))
-
-    pgn_writer = chess.pgn.StringExporter()
-    return game_record.accept(pgn_writer)
+        return li.get_game_pgn(game.id)
+    except Exception:
+        logger.exception("Error getting the game record:")
+        return ""
 
 
 def get_game_file_path(config: Configuration,
@@ -1173,59 +1107,6 @@ def get_game_file_path(config: Configuration,
         return create_valid_path(f"{user_name} games vs. {opponent_name}.pgn")
     else:  # config.pgn_file_grouping == "all"
         return create_valid_path(f"{user_name} games.pgn")
-
-
-def fill_missing_pgn_headers(game_record: chess.pgn.Game, game: model.Game) -> None:
-    """
-    Fill in any missing headers in the PGN record provided by lichess.org with information from `game`.
-
-    :param game_record: A `chess.pgn.Game` object containing information about the game lichess.org's PGN file.
-    :param game: Contains information about the game (e.g. the players' names), which is used to get the local headers.
-    """
-    local_headers = get_headers(game)
-    for header, game_value in local_headers.items():
-        record_value = game_record.headers.get(header)
-        if not record_value or record_value.startswith("?") or (header == "Result" and record_value == "*"):
-            game_record.headers[header] = str(game_value)
-
-
-def get_headers(game: model.Game) -> dict[str, str | int]:
-    """
-    Create local headers to be written in the PGN file.
-
-    :param game: Contains information about the game (e.g. the players' names).
-    :return: The headers in a dict.
-    """
-    headers: dict[str, str | int] = {}
-    headers["Event"] = game.pgn_event()
-    headers["Site"] = game.short_url()
-    headers["Date"] = game.game_start.strftime("%Y.%m.%d")
-    headers["White"] = game.white.name or str(game.white)
-    headers["Black"] = game.black.name or str(game.black)
-    headers["Result"] = game.result()
-
-    if game.black.rating:
-        headers["BlackElo"] = game.black.rating
-    if game.black.title:
-        headers["BlackTitle"] = game.black.title
-
-    if game.perf_name != "correspondence":
-        headers["TimeControl"] = game.time_control()
-
-    headers["UTCDate"] = headers["Date"]
-    headers["UTCTime"] = game.game_start.strftime("%H:%M:%S")
-    headers["Variant"] = game.variant_name
-
-    if game.initial_fen and game.initial_fen != "startpos":
-        headers["Setup"] = 1
-        headers["FEN"] = game.initial_fen
-
-    if game.white.rating:
-        headers["WhiteElo"] = game.white.rating
-    if game.white.title:
-        headers["WhiteTitle"] = game.white.title
-
-    return headers
 
 
 def save_pgn_record(event: EventType, config: Configuration, user_name: str) -> None:
@@ -1263,13 +1144,13 @@ def intro() -> str:
     return fr"""
     .   _/|
     .  // o\
-    .  || ._)  lichess-bot {__version__} on {platform.system()} {platform.release()}
+    .  || ._)  Limakruk Bot {__version__} on {platform.system()} {platform.release()}
     .  //__\
-    .  )___(   Play on Lichess with a bot
+    .  )___(   Play makruk on limakruk.org with a bot
     """
 
 
-auto_log_directory = "lichess_bot_auto_logs"
+auto_log_directory = "limakruk_bot_auto_logs"
 
 
 def log_python_and_libraries() -> None:
@@ -1284,8 +1165,8 @@ def log_python_and_libraries() -> None:
 
 
 def start_lichess_bot() -> None:
-    """Parse arguments passed to lichess-bot.py and starts lichess-bot."""
-    parser = argparse.ArgumentParser(description="Play on Lichess with a bot")
+    """Parse arguments passed to limakruk-bot.py and starts Limakruk Bot."""
+    parser = argparse.ArgumentParser(description="Play makruk on limakruk.org with a bot")
     parser.add_argument("-u", action="store_true", help="Upgrade your account to a bot account.")
     parser.add_argument("-v", action="store_true", help="Make output more verbose. Include all communication with lichess.")
     parser.add_argument("--config", help="Specify a configuration file (defaults to ./config.yml).")
@@ -1306,10 +1187,9 @@ def start_lichess_bot() -> None:
         pass
     logger.info("Engine configuration OK")
 
-    max_retries = CONFIG.engine.online_moves.max_retries
     check_python_version()
     log_python_and_libraries()
-    li = lichess.Lichess(CONFIG.token, CONFIG.url, __version__, logging_level, max_retries)
+    li = lichess.Lichess(CONFIG.token, CONFIG.url, __version__, logging_level)
 
     user_profile = li.get_profile()
     username = user_profile["username"]
@@ -1342,9 +1222,9 @@ def check_python_version() -> None:
     upgrade_request = (f"You are currently running {version_str(this_python_version)}. "
                        f"Please upgrade to {version_str(python_good_version)} or newer")
     out_of_date_error = RuntimeError("A newer version of Python is required "
-                                     f"to run this version of lichess-bot. {upgrade_request}.")
+                                     f"to run this version of Limakruk Bot. {upgrade_request}.")
     out_of_date_warning = ("A newer version of Python will be required "
-                           f"on {version_change_date} to run lichess-bot. {upgrade_request} before then.")
+                           f"on {version_change_date} to run Limakruk Bot. {upgrade_request} before then.")
 
     this_lichess_bot_version = version_numeric(__version__)
     lichess_bot_breaking_version = list(version_change_date.timetuple()[0:3])
@@ -1360,8 +1240,9 @@ def check_python_version() -> None:
 
 
 def start_program() -> None:
-    """Start lichess-bot and restart when needed."""
+    """Start Limakruk Bot and restart when needed."""
     multiprocessing.set_start_method("spawn")
+    signal.signal(signal.SIGTERM, sigterm_handler)
     try:
         while should_restart():
             disable_restart()
@@ -1370,10 +1251,10 @@ def start_program() -> None:
                 start_lichess_bot()
             except RequestException:
                 stop.restart = True
-                logger.exception("Restarting lichess-bot due to a network error:")
+                logger.exception("Restarting Limakruk Bot due to a network error:")
             if stop.terminated or stop.force_quit:
                 logger.info("Termination requested - stopping restart cycle")
                 break
             time.sleep(10 if should_restart() else 0)
     except Exception:
-        logger.exception("Quitting lichess-bot due to an error:")
+        logger.exception("Quitting Limakruk Bot due to an error:")

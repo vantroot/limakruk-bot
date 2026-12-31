@@ -2,7 +2,6 @@
 import pytest
 import yaml
 import chess
-import chess.engine
 import threading
 import os
 import sys
@@ -14,13 +13,14 @@ from multiprocessing import Manager
 from queue import Queue
 import test_bot.lichess
 from lib import config
+from lib.makruk import Board
 from lib.timer import Timer, seconds
 from lib.engine_wrapper import test_suffix
 from lib.lichess_types import CONFIG_DICT_TYPE
 if "pytest" not in sys.modules:
     sys.exit(f"The script {os.path.basename(__file__)} should only be run by pytest.")
 from lib import lichess_bot
-from test_bot.test_games import scholars_mate
+from test_bot.test_games import short_game
 
 
 logging_level = logging.DEBUG
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 def lichess_org_simulator(move_queue: Queue[chess.Move | None],
-                          board_queue: Queue[chess.Board],
+                          board_queue: Queue[Board],
                           clock_queue: Queue[tuple[datetime.timedelta, datetime.timedelta, datetime.timedelta]],
                           results: Queue[bool]) -> None:
     """
@@ -45,15 +45,15 @@ def lichess_org_simulator(move_queue: Queue[chess.Move | None],
     start_time = seconds(10)
     increment = seconds(0.1)
 
-    board = chess.Board()
+    board = Board()
     wtime = start_time
     btime = start_time
 
-    while not board.is_game_over():
+    while board.legal_moves:
         move_timer = Timer()
         if board.turn == chess.WHITE:
             move_count = len(board.move_stack)
-            engine_move = board.parse_uci(scholars_mate[move_count])
+            engine_move = board.parse_uci(short_game[move_count])
             board.push(engine_move)
             board_queue.put(board)
             clock_queue.put((wtime, btime, increment))
@@ -74,8 +74,7 @@ def lichess_org_simulator(move_queue: Queue[chess.Move | None],
 
     board_queue.put(board)
     clock_queue.put((wtime, btime, increment))
-    outcome = board.outcome()
-    results.put(outcome is not None and outcome.winner == chess.BLACK)
+    results.put(board.turn == chess.WHITE)
 
 
 def run_bot(raw_config: CONFIG_DICT_TYPE, logging_level: int,
@@ -92,7 +91,7 @@ def run_bot(raw_config: CONFIG_DICT_TYPE, logging_level: int,
     CONFIG = config.Configuration(raw_config)
     logger.info(lichess_bot.intro())
     manager = Manager()
-    board_queue: Queue[chess.Board] = manager.Queue()
+    board_queue: Queue[Board] = manager.Queue()
     clock_queue: Queue[tuple[datetime.timedelta, datetime.timedelta, datetime.timedelta]] = manager.Queue()
     move_queue: Queue[chess.Move | None] = manager.Queue()
     li = lichess_class(move_queue, board_queue, clock_queue)
@@ -123,7 +122,7 @@ def run_bot(raw_config: CONFIG_DICT_TYPE, logging_level: int,
 
 
 def test_uci() -> None:
-    """Test lichess-bot with Stockfish (UCI)."""
+    """Test lichess-bot with a UCI engine."""
     with open("./config.yml.default") as file:
         CONFIG = yaml.safe_load(file)
 
@@ -142,26 +141,6 @@ def test_uci() -> None:
                                            "bo vs b - zzzzzzzz.pgn"))
 
 
-def test_xboard() -> None:
-    """Test lichess-bot with an XBoard engine."""
-    with open("./config.yml.default") as file:
-        CONFIG = yaml.safe_load(file)
-
-    with tempfile.TemporaryDirectory() as temp:
-        CONFIG["token"] = ""
-        CONFIG["engine"]["dir"] = "test_bot"
-        CONFIG["engine"]["name"] = "xboard_engine.py"
-        CONFIG["engine"]["protocol"] = "xboard"
-        CONFIG["engine"]["interpreter"] = sys.executable
-        CONFIG["pgn_directory"] = os.path.join(temp, "lc0_game_record")
-        win = run_bot(CONFIG, logging_level)
-        logger.info("Finished Testing XBoard")
-        assert win
-        time.sleep(0.1)  # Wait for file to be written.
-        assert os.path.isfile(os.path.join(CONFIG["pgn_directory"],
-                                           "bo vs b - zzzzzzzz.pgn"))
-
-
 def test_homemade() -> None:
     """Test lichess-bot with a homemade engine."""
     with open("./config.yml.default") as file:
@@ -169,7 +148,7 @@ def test_homemade() -> None:
 
     with tempfile.TemporaryDirectory() as temp:
         CONFIG["token"] = ""
-        CONFIG["engine"]["name"] = f"ScholarsMate{test_suffix}"
+        CONFIG["engine"]["name"] = f"ShortGame{test_suffix}"
         CONFIG["engine"]["protocol"] = "homemade"
         CONFIG["pgn_directory"] = os.path.join(temp, "homemade_game_record")
         win = run_bot(CONFIG, logging_level)
@@ -189,7 +168,7 @@ def test_game_stream_reconnect(lichess_class: type[test_bot.lichess.Lichess]) ->
         CONFIG = yaml.safe_load(file)
 
     CONFIG["token"] = ""
-    CONFIG["engine"]["name"] = f"ScholarsMate{test_suffix}"
+    CONFIG["engine"]["name"] = f"ShortGame{test_suffix}"
     CONFIG["engine"]["protocol"] = "homemade"
     win = run_bot(CONFIG, logging_level, lichess_class)
     logger.info("Finished Testing Game Stream Reconnect")

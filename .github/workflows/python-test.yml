@@ -5,9 +5,12 @@ name: Python Test
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
   pull_request:
-    branches: [ master ]
+    branches: [ main ]
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -29,22 +32,6 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt
         pip install -r test_bot/test-requirements.txt
-    - name: Restore engines
-      id: cache-temp-restore
-      uses: actions/cache/restore@v6
-      with:
-        path: |
-          TEMP
-        key: ${{ matrix.os }}-engines
     - name: Test with pytest
-      env:
-        LICHESS_BOT_TEST_TOKEN: ${{secrets.LICHESS_BOT_TEST_TOKEN}}
       run: |
         pytest --log-cli-level=10
-    - name: Save engines
-      id: cache-temp-save
-      uses: actions/cache/save@v6
-      with:
-        path: |
-          TEMP
-        key: ${{ steps.cache-temp-restore.outputs.cache-primary-key }}
